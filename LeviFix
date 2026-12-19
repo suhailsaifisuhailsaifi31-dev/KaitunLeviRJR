@@ -1,0 +1,195 @@
+if _G.AutoLeviathanFull_Loaded then
+    local env = (getgenv and getgenv()) or _G
+    local oldWin = env.RJR_LeviathanWindow
+    if oldWin then
+        pcall(function()
+            local gui = oldWin.Root
+            while gui and not gui:IsA("ScreenGui") do
+                gui = gui.Parent
+            end
+            if gui then
+                gui:Destroy()
+            end
+        end)
+        env.RJR_LeviathanWindow = nil
+    end
+    env.ForceReload = false
+    _G.AutoLeviathanFull = false
+    print("[Auto Leviathan] Instancia anterior cerrada; recargando el menu (estado restaurado desde la configuracion).")
+end
+_G.AutoLeviathanFull_Loaded = true
+repeat task.wait() until game:IsLoaded() and game:GetService("Players").LocalPlayer
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local RS = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local LocalPlayer = Players.LocalPlayer
+local Remote = RS:FindFirstChild("Remotes")
+local CommF = Remote and Remote:FindFirstChild("CommF_")
+task.spawn(function()
+    local lastTry = 0
+    while true do
+        local team = LocalPlayer.Team
+        local onMarines = team ~= nil and team.Name == "Marines"
+        if not onMarines and tick() - lastTry >= 3 then
+            lastTry = tick()
+            pcall(function()
+                local commF = CommF or RS:WaitForChild("Remotes", 5):WaitForChild("CommF_", 5)
+                commF:InvokeServer("SetTeam2", "Marines")
+            end)
+            pcall(function()
+                local minimal = LocalPlayer.PlayerGui:FindFirstChild("Main (minimal)")
+                local btn = minimal and minimal.ChooseTeam.Container.Marines.Frame.TextButton
+                if btn and typeof(firesignal) == "function" then firesignal(btn.Activated) end
+            end)
+        end
+        task.wait(onMarines and 2 or 0.5)
+    end
+end)
+local T, ModeDisplay
+T, ModeDisplay = (function()
+    local LANGUAGE_LABELS = { "English", "Español", "中文", "ไทย" }
+    local LANG_CODE = { ["English"] = "en", ["Español"] = "es", ["中文"] = "zh", ["ไทย"] = "th" }
+    local function NormalizeLanguage(value)
+        if value == nil then
+            return nil
+        end
+        local v = tostring(value):match("^%s*(.-)%s*$")
+        if v == "" then
+            return nil
+        end
+        if LANG_CODE[v] then
+            return v
+        end
+        local low = v:lower():gsub("ñ", "n"):gsub("Ñ", "n"):gsub("[-_].*$", "")
+        if low == "thai" or low == "th" or low == "thailand" or v == "ไทย" then
+            return "ไทย"
+        end
+        if low == "chinese" or low == "zh" or low == "cn" or low == "china" then
+            return "中文"
+        end
+        if low == "spanish" or low == "es" or low == "espanol" then
+            return "Español"
+        end
+        if low == "english" or low == "en" then
+            return "English"
+        end
+        return nil
+    end
+    local function LanguageCode()
+        return LANG_CODE[_G.Language] or "en"
+    end
+    local LangTable = {
+        ["ann.copied"] = { en = "DC link copied", es = "Enlace de Discord copiado", zh = "已复制 DC 链接", th = "คัดลอกลิงก์ DC แล้ว" },
+        ["ann.copy"] = { en = "Copy DC Link", es = "Copiar enlace de Discord", zh = "复制 DC 链接", th = "คัดลอกลิงก์ DC" },
+        ["ann.dc"] = { en = "DC Server", es = "Servidor de Discord", zh = "DC 服务器", th = "เซิร์ฟเวอร์ DC" },
+        ["auto.buso"] = { en = "Auto Buso (Haki)", es = "Buso automático (Haki)", zh = "自动霸气 (Buso)", th = "บูโสะอัตโนมัติ (ฮาคิ)" },
+        ["auto.fast"] = { en = "Auto Fast Mode", es = "Modo rápido automático", zh = "自动快速模式", th = "โหมดเร็วอัตโนมัติ" },
+        ["auto.full"] = { en = "Full Auto Leviathan", es = "Leviathan automático completo", zh = "全自动利维坦", th = "ลีวายาธานอัตโนมัติเต็มรูปแบบ" },
+        ["auto.ken"] = { en = "Auto Ken (Observation)", es = "Ken automático (Observación)", zh = "自动见闻色 (Ken)", th = "เคนอัตโนมัติ (ฮาคิสังเกต)" },
+        ["auto.v3"] = { en = "Auto V3", es = "V3 automático", zh = "自动 V3", th = "V3 อัตโนมัติ" },
+        ["auto.v4"] = { en = "Auto V4", es = "V4 automático", zh = "自动 V4", th = "V4 อัตโนมัติ" },
+        ["boat.height"] = { en = "Boat Height", es = "Altura del barco", zh = "船高度", th = "ความสูงเรือ" },
+        ["boat.speed"] = { en = "Boat Speed", es = "Velocidad del barco", zh = "船速度", th = "ความเร็วเรือ" },
+        ["return.mode"] = { en = "Return Method", es = "Método de regreso", zh = "返航方式", th = "วิธีกลับ" },
+        ["return.home"] = { en = "Home Button / Spawn Point", es = "Botón de inicio / Punto de aparición", zh = "Home Button / 重生点", th = "ปุ่ม Home / จุดเกิด" },
+        ["return.boat"] = { en = "Return by Boat", es = "Regresar en barco", zh = "坐船返航", th = "กลับด้วยเรือ" },
+        ["destination"] = { en = "Leviathan Destination", es = "Destino del Leviathan", zh = "自动利维坦目的地", th = "ปลายทางลีวายาธาน" },
+        ["destination.tiki"] = { en = "Tiki", es = "Tiki", zh = "Tiki", th = "Tiki" },
+        ["destination.hydra"] = { en = "Hydra", es = "Hydra", zh = "Hydra", th = "Hydra" },
+        ["ignite.lantern"] = { en = "Ignite Lantern", es = "Encender la linterna", zh = "点燃灯笼", th = "จุดโคมไฟ" },
+        ["bribe.cd"] = { en = "On Cooldown", es = "En enfriamiento", zh = "CD中", th = "กำลังคูลดาวน์" },
+        ["bribe.done"] = { en = "Complete", es = "Completado", zh = "已完成", th = "เสร็จสิ้น" },
+        ["bribe.unknown"] = { en = "Unknown", es = "Desconocido", zh = "未知", th = "ไม่ทราบ" },
+        ["cruise.return"] = { en = "Return after 10 km", es = "Volver tras 10 km", zh = "航行10km后返回", th = "กลับหลังจาก 10 กม." },
+        ["craft.auto"] = { en = "Auto Craft", es = "Fabricar automáticamente", zh = "自动制作", th = "คราฟต์อัตโนมัติ" },
+        ["craft.auto.desc"] = { en = "Auto craft scrolls of selected quality", es = "Fabrica pergaminos de la calidad elegida", zh = "开启后按所选品质自动制作卷轴", th = "คราฟต์ม้วนตามระดับที่เลือกอัตโนมัติ" },
+        ["craft.miss.item"] = { en = "Missing {k} ({a}/{b})", es = "Falta {k} ({a}/{b})", zh = "缺 {k} ({a}/{b})", th = "ขาด {k} ({a}/{b})" },
+        ["craft.miss.progress"] = { en = "Missing progress {k} ({a}/{b})", es = "Falta progreso {k} ({a}/{b})", zh = "进度缺 {k} ({a}/{b})", th = "ความคืบหน้าขาด {k} ({a}/{b})" },
+        ["craft.quality"] = { en = "Scroll Quality", es = "Calidad del pergamino", zh = "选择卷轴品质", th = "ระดับของม้วน" },
+        ["craft.quality.desc"] = { en = "Auto craft scrolls when materials ready", es = "Fabrica cuando tengas materiales y progreso", zh = "材料/进度够时自动制作卷轴", th = "คราฟต์ม้วนอัตโนมัติเมื่อวัตถุดิบพร้อม" },
+        ["webhook.send.fruit"] = { en = "Fruit Obtained (Legendary / Mythical)", es = "Fruta obtenida (Legendaria / Mítica)", zh = "果实获取（传说／神话）", th = "ได้รับผลไม้ (Legendary / Mythical)" },
+        ["craft.roll"] = { en = "Auto Roll Fruit", es = "Girar fruta automáticamente", zh = "自动抽果实", th = "สุ่มผลไม้อัตโนมัติ" },
+        ["craft.status"] = { en = "Status", es = "Estado", zh = "状态", th = "สถานะ" },
+        ["craft.status.done"] = { en = "{name}: Crafted", es = "{name}: fabricado", zh = "{name}: 已制作", th = "{name}: คราฟต์แล้ว" },
+        ["craft.status.error"] = { en = "Failed to get craft data", es = "No se pudieron obtener los datos de fabricación", zh = "获取制作数据失败", th = "ดึงข้อมูลการคราฟต์ไม่สำเร็จ" },
+        ["craft.status.miss"] = { en = "{name}: {miss}", es = "{name}: {miss}", zh = "{name}: {miss}", th = "{name}: {miss}" },
+        ["craft.status.noRecipe"] = { en = "Recipe not found: {name}", es = "Receta no encontrada: {name}", zh = "配方不存在: {name}", th = "ไม่พบสูตร: {name}" },
+        ["craft.status.none"] = { en = "Off", es = "Desactivado", zh = "未开启", th = "ปิด" },
+        ["craft.store"] = { en = "Auto Store Fruits", es = "Guardar frutas automáticamente", zh = "自动存果实", th = "เก็บผลไม้อัตโนมัติ" },
+        ["craft.closegacha"] = { en = "Auto Close Gacha UI", es = "Cerrar ventana de gacha automáticamente", zh = "自动关闭抽果页面", th = "ปิดหน้าต่างสุ่มผลไม้อัตโนมัติ" },
+        ["craft.unlock"] = { en = "Auto Unlock & Craft Mythical Scroll", es = "Desbloquear y fabricar pergamino mítico", zh = "自动解锁并合成神话卷轴", th = "ปลดล็อกและคราฟต์ม้วนเทพนิยายอัตโนมัติ" },
+        ["craft.unlock.desc"] = { en = "Builds only missing recipe amounts to unlock Mythical. Also enable Auto Craft for Mythical to keep crafting after the first one", es = "Fabrica solo las cantidades que faltan para desbloquear el mítico. Activa también la fabricación automática de míticos para continuar", zh = "只补齐解锁神话卷轴所需的数量；若还开启神话自动合成，完成首张后会继续循环", th = "คราฟต์เฉพาะจำนวนที่ขาดเพื่อปลดล็อกม้วนเทพนิยาย และเปิดคราฟต์ม้วนเทพนิยายเพื่อให้ทำต่อหลังม้วนแรก" },
+        ["craft.unlock.done"] = { en = "Mythical Scroll crafted: auto unlock stopped", es = "Pergamino mítico fabricado: desbloqueo detenido", zh = "神话卷轴已合成：自动解锁已停止", th = "คราฟต์ม้วนเทพนิยายแล้ว: หยุดการปลดล็อกอัตโนมัติ" },
+        ["craft.unlock.retry"] = { en = "Retrying craft", es = "Reintentando fabricación", zh = "重试制作", th = "ลองคราฟต์ใหม่" },
+        ["craft.unlock.unknown"] = { en = "Mythical craft not confirmed: auto unlock stopped", es = "Fabricación mítica sin confirmar: desbloqueo detenido", zh = "神话制作未确认：自动解锁已停止", th = "ยืนยันการคราฟต์ม้วนเทพนิยายไม่ได้: หยุดการปลดล็อกอัตโนมัติ" },
+        ["craft.unlock.wait"] = { en = "Waiting for the craft result", es = "Esperando el resultado de la fabricación", zh = "等待制作结果", th = "รอผลการคราฟต์" },
+        ["dc.popup.close"] = { en = "Close", es = "Cerrar", zh = "关闭", th = "ปิด" },
+        ["dc.popup.copied"] = { en = "Copied!", es = "¡Copiado!", zh = "已复制!", th = "คัดลอกแล้ว!" },
+        ["dc.popup.copy"] = { en = "Copy Invite Link", es = "Copiar invitación", zh = "复制邀请链接", th = "คัดลอกลิงก์เชิญ" },
+        ["dc.popup.desc"] = { en = "Join our Discord server for updates, keys and support.", es = "Únete a nuestro Discord para ver novedades, conseguir claves y recibir ayuda.", zh = "加入我们的 Discord 服务器，获取最新更新、钥匙和技术支持。", th = "เข้าร่วมเซิร์ฟเวอร์ Discord ของเราเพื่อรับอัปเดต คีย์ และความช่วยเหลือ" },
+        ["dc.popup.hint"] = { en = "You can also select the link and copy it manually.", es = "También puedes seleccionar el enlace y copiarlo a mano.", zh = "也可以直接选中链接手动复制。", th = "หรือเลือกข้อความลิงก์แล้วคัดลอกเองก็ได้" },
+        ["dc.popup.title"] = { en = "Join our Discord", es = "Únete a nuestro Discord", zh = "加入我们的 DC 服务器", th = "เข้าร่วม Discord ของเรา" },
+        ["detail.bribe"] = { en = "Spy Bribe", es = "Soborno al espía", zh = "间谍贿赂", th = "สินบนสายลับ" },
+        ["detail.follow"] = { en = "Following", es = "Siguiendo a", zh = "跟随", th = "กำลังตาม" },
+        ["detail.no.boat"] = { en = "No boat", es = "Sin barco", zh = "船不存在", th = "ไม่มีเรือ" },
+        ["detail.no.captain"] = { en = "No captain selected", es = "Sin capitán seleccionado", zh = "未选择队长", th = "ยังไม่ได้เลือกหัวหน้าทีม" },
+        ["detail.not.seated"] = { en = "Not seated", es = "No sentado", zh = "未入座", th = "ยังไม่ได้นั่ง" },
+        ["detail.seat"] = { en = "Current Seat", es = "Asiento actual", zh = "当前座位", th = "ที่นั่งปัจจุบัน" },
+        ["detail.teammates"] = { en = "Teammates On Board", es = "Compañeros a bordo", zh = "船上队友", th = "เพื่อนร่วมทีมบนเรือ" },
+        ["dragon.farm"] = { en = "Dragonstorm for Farming", es = "Usar Dragonstorm al farmear", zh = "刷海使用龙炮", th = "ใช้ Dragonstorm ตอนฟาร์ม" },
+        ["dragon.leviathan"] = { en = "Dragonstorm vs Leviathan", es = "Dragonstorm contra el Leviathan", zh = "龙炮打利维坦", th = "Dragonstorm กับลีวายาธาน" },
+        ["fast.attack"] = { en = "Fast Attack", es = "Ataque rápido", zh = "快速攻击", th = "โจมตีเร็ว" },
+        ["follow.player"] = { en = "Follow Player", es = "Seguir jugador", zh = "跟随玩家", th = "ตามผู้เล่น" },
+        ["fps.boost"] = { en = "FPS Boost", es = "Optimización de FPS", zh = "FPS 优化", th = "เพิ่ม FPS" },
+        ["hunt.events"] = { en = "Keep Farming Sea Events When CD Is Ready", es = "Seguir farmeando eventos marinos cuando el CD esté listo", zh = "cd好了继续刷海上事件", th = "CD พร้อมแล้วฟาร์มอีเวนต์ทะเลต่อ" },
+        ["hunt.events.desc"] = { en = "Fight sea events during hunt", es = "Ataca eventos marinos mientras busca al Leviathan", zh = "寻找利维坦途中打海上事件", th = "ต่อสู้กับอีเวนต์ทะเลระหว่างล่าลีวายาธาน" },
+        ["hunt.select.events"] = { en = "Select Sea Events To Fight", es = "Eventos que debe atacar", zh = "选择攻击的海上事件", th = "เลือกอีเวนต์ทะเลที่จะต่อสู้" },
+        ["hunt.select.events.desc"] = { en = "Only fight selected events, skip others (empty = all)", es = "Solo ataca los eventos marcados; el resto los ignora (vacío = todos)", zh = "只攻击选择的事件，未选择的不攻击继续开船（不选=全部）", th = "ต่อสู้เฉพาะอีเวนต์ที่เลือก ส่วนที่เหลือข้าม (ไม่เลือก = ทั้งหมด)" },
+        ["hunt.skip.unselected"] = { en = "Skipped an unselected sea event", es = "Se omitió un evento marino no seleccionado", zh = "已跳过未选择的海上目标", th = "ข้ามอีเวนต์ทะเลที่ไม่ได้เลือกแล้ว" },
+        ["info.ui"] = { en = "Info Display UI", es = "Panel de información", zh = "信息显示 UI", th = "แสดงข้อมูลบนหน้าจอ" },
+        ["info.ui.desc"] = { en = "Show live info overlay at top", es = "Muestra un panel con información en vivo en pantalla", zh = "开启后屏幕顶部生成实时信息浮层", th = "แสดงแผงข้อมูลแบบเรียลไทม์ด้านบนหน้าจอ" },
+        ["ken.status"] = { en = "Observation (Ken)", es = "Observación (Ken)", zh = "见闻色 (Ken)", th = "ฮาคิสังเกต (เคน)" },
+        ["ken.status.fail"] = { en = "Could not enable (blocked or on cooldown)", es = "No se pudo activar (bloqueado o en enfriamiento)", zh = "无法开启（被限制或冷却中）", th = "เปิดไม่สำเร็จ (ถูกจำกัดหรือกำลังคูลดาวน์)" },
+        ["ken.status.locked"] = { en = "Ken is not unlocked on this account", es = "Esta cuenta no tiene el Ken desbloqueado", zh = "该账号未解锁见闻色", th = "บัญชีนี้ยังไม่ได้ปลดล็อกเคน" },
+        ["ken.status.off"] = { en = "Off", es = "Desactivado", zh = "未开启", th = "ปิด" },
+        ["ken.status.on"] = { en = "Active", es = "Activo", zh = "已开启", th = "เปิดอยู่" },
+        ["ken.status.trying"] = { en = "Enabling...", es = "Activando...", zh = "正在开启...", th = "กำลังเปิด..." },
+        ["language"] = { en = "Language", es = "Idioma", zh = "语言", th = "ภาษา" },
+        ["language.desc"] = { en = "Interface language. You can also switch it live from the executor with getgenv().language = \"ไทย\"", es = "Idioma de la interfaz. También puedes cambiarlo en vivo desde el ejecutor con getgenv().language = \"ไทย\"", zh = "界面语言。也可以在执行器里用 getgenv().language = \"ไทย\" 实时切换", th = "ภาษาของอินเทอร์เฟซ เปลี่ยนสดจาก executor ได้ด้วย getgenv().language = \"ไทย\"" },
+        ["menu.keybind"] = { en = "Menu Keybind", es = "Tecla del menú", zh = "菜单快捷键", th = "ปุ่มลัดเปิดเมนู" },
+        ["mode.captain"] = { en = "Captain", es = "Capitán", zh = "开船", th = "กัปตัน" },
+        ["mode.follower"] = { en = "Follower", es = "Seguidor", zh = "跟随", th = "ผู้ตาม" },
+        ["mode.select"] = { en = "Mode Select", es = "Selección de modo", zh = "模式选择", th = "เลือกโหมด" },
+        ["notify.lang.changed"] = { en = "Language changed", es = "Idioma cambiado", zh = "语言已切换", th = "เปลี่ยนภาษาแล้ว" },
+        ["notify.locked.hunt"] = { en = "In Follower mode the captain handles the hunt settings.", es = "En modo seguidor los ajustes de caza los lleva el Capitán.", zh = "跟随模式下，狩猎设置由开船的队长负责。", th = "ในโหมดผู้ตาม กัปตันจะเป็นคนจัดการตั้งค่าการล่า" },
+        ["notify.locked.player"] = { en = "In Captain mode you do not pick who to follow. Switch to Follower.", es = "En modo Capitán no se elige a quién seguir. Cambia a Seguidor.", zh = "开船模式下不能选择跟随对象，请切换到跟随模式。", th = "ในโหมดกัปตันคุณไม่ต้องเลือกคนที่จะตาม ให้สลับไปโหมดผู้ตาม" },
+        ["notify.locked.solo"] = { en = "Solo sea farming controls this switch. Turn solo farming off first.", es = "El modo en solitario controla este interruptor. Apaga antes el farmeo en solitario.", zh = "单人刷海模式控制此开关，请先关闭单人刷海。", th = "การฟาร์มอีเวนต์ทะเลแบบเดี่ยวควบคุมสวิตช์นี้ ปิดการฟาร์มแบบเดี่ยวก่อน" },
+        ["notify.locked.title"] = { en = "Option locked", es = "Opción bloqueada", zh = "选项已锁定", th = "ตัวเลือกถูกล็อก" },
+        ["notify.mode.captain"] = { en = "Captain mode: the player list is locked.", es = "Modo Capitán: la lista de jugadores queda bloqueada.", zh = "开船模式：玩家列表已锁定。", th = "โหมดกัปตัน: รายชื่อผู้เล่นถูกล็อก" },
+        ["notify.mode.follower"] = { en = "Follower mode: pick who to follow. The captain handles the hunt settings.", es = "Modo seguidor: elige a quién seguir. Los ajustes de caza los lleva el Capitán.", zh = "跟随模式：选择要跟随的玩家，狩猎设置由开船的队长负责。", th = "โหมดผู้ตาม: เลือกคนที่จะตาม ส่วนการตั้งค่าการล่าให้กัปตันจัดการ" },
+        ["notify.players.refreshed"] = { en = "Player list updated.", es = "Lista de jugadores actualizada.", zh = "玩家列表已更新。", th = "อัปเดตรายชื่อผู้เล่นแล้ว" },
+        ["notify.ready"] = { en = "Auto Leviathan ready", es = "Leviathan automático listo", zh = "全自动利维坦已就绪", th = "Auto Leviathan พร้อมใช้งาน" },
+        ["notify.title"] = { en = "RJR Hub Notify", es = "RJR Hub | Aviso", zh = "RJR Hub 通知", th = "แจ้งเตือน RJR Hub" },
+        ["notstarted"] = { en = "Off", es = "Desactivado", zh = "未开启", th = "ปิด" },
+        ["player.tween.speed"] = { en = "Player Move Speed", es = "Velocidad de desplazamiento", zh = "人物移动速度", th = "ความเร็วเคลื่อนที่ของผู้เล่น" },
+        ["refresh.btn"] = { en = "Refresh Player List", es = "Actualizar lista de jugadores", zh = "刷新玩家列表", th = "รีเฟรชรายชื่อผู้เล่น" },
+        ["remove.fog"] = { en = "Remove Fog", es = "Quitar la niebla", zh = "移除雾气", th = "ลบหมอก" },
+        ["reset.data"] = { en = "Reset Stats", es = "Reiniciar estadísticas", zh = "重置属性点", th = "รีเซ็ตค่าสถานะ" },
+        ["respawn.rebuy"] = { en = "Auto Respawn", es = "Reaparecer automático", zh = "自动重生", th = "เกิดใหม่อัตโนมัติ" },
+        ["respawn.rebuy.desc"] = { en = "Auto respawn back to Tiki", es = "Reaparece automáticamente en Tiki", zh = "自动重生回Tiki", th = "เกิดใหม่อัตโนมัติกลับไปที่ Tiki" },
+        ["water.walk"] = { en = "Walk on Water", es = "Caminar sobre el agua", zh = "水上行走", th = "เดินบนน้ำ" },
+        ["water.walk.desc"] = { en = "Stand and walk on the sea surface instead of swimming", es = "Pisa y camina sobre el mar en vez de nadar", zh = "在海面上站立行走 不会掉进水里游泳", th = "ยืนและเดินบนผิวน้ำแทนการว่ายน้ำ" },
+        ["wait.frozen"] = { en = "Auto Wait At Frozen Dimension", es = "Esperar automáticamente en la Frozen Dimension", zh = "自动在冰冻维度等待", th = "รอที่ Frozen Dimension อัตโนมัติ" },
+        ["wait.frozen.desc"] = { en = "Go to the gate and wait there. The gate is never opened (OpenLeviathanGate is not fired)", es = "Va a la puerta y espera ahí. Nunca la abre (no se envía OpenLeviathanGate)", zh = "前往大门并在原地等待，不会开门（不发送 OpenLeviathanGate）", th = "ไปที่ประตูแล้วรออยู่ตรงนั้น ไม่เปิดประตู (ไม่ส่ง OpenLeviathanGate)" },
+        ["start.frozen"] = { en = "Auto Start Frozen Dimension", es = "Iniciar Frozen Dimension automáticamente", zh = "自动开启冰冻维度", th = "เริ่ม Frozen Dimension อัตโนมัติ" },
+        ["start.frozen.desc"] = { en = "At the gate, keeps opening the Frozen Dimension until you turn this off or the Leviathan appears", es = "En la puerta, sigue abriendo la Frozen Dimension hasta que lo apagues o aparezca el Leviathan", zh = "在大门处持续开启冰冻维度，直到你关闭此选项或利维坦出现", th = "ที่ประตู จะเปิด Frozen Dimension ซ้ำไปเรื่อยๆ จนกว่าคุณจะปิด หรือลีวายาธานปรากฏ" },
+        ["sec.combat"] = { en = "Combat Settings", es = "Ajustes de combate", zh = "战斗设置", th = "ตั้งค่าการต่อสู้" },
+        ["sec.haki"] = { en = "Haki & Race", es = "Haki y raza", zh = "霸气与种族", th = "ฮาคิและเผ่า" },
+        ["sec.hunt"] = { en = "Hunt Settings", es = "Ajustes de caza", zh = "狩猎设置", th = "ตั้งค่าการล่า" },
+        ["sec.main"] = { en = "Main", es = "Principal", zh = "主功能", th = "หลัก" },
+        ["sec.mode"] = { en = "Mode", es = "Modo", zh = "模式", th = "โหมด" },
+        ["sec.performance"] = { en = "Performance & Effects", es = "Rendimiento y efectos", zh = "性能与特效", th = "ประสิทธิภาพและเอฟเฟกต์" },
+        ["sec.team"] = { en = "Teammates", es = "Compañeros", zh = "队友",
